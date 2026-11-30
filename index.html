@@ -1,0 +1,80 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VoiceBridge</title>
+<style>
+:root{--b:#0a3fc4;--s:#f59e0b;--bg:#f5f7ff;--t:#111827}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--t)}
+main{max-width:430px;margin:auto;padding:16px}h1{color:var(--b);margin:4px 0}h1 span{color:var(--s)}
+.card{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #0001}
+button{border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;width:100%;background:var(--b);color:#fff;margin-top:8px}
+button.alt{background:#fff;color:var(--b);border:2px solid var(--b)}button.rec{background:#dc2626}
+select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:16px;margin-top:6px}
+.row{display:flex;gap:8px}.badge{display:inline-block;background:var(--s);color:#000;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
+.hide{display:none}small{color:#64748b}.out{font-size:20px;margin:8px 0}.chip{background:#e0e7ff;border-radius:99px;padding:6px 10px;font-size:13px;display:inline-block;margin:4px 4px 0 0;cursor:pointer}
+</style></head><body><main>
+<h1>Voice<span>Bridge</span></h1><small>Speak your language. Be heard in theirs.</small>
+
+<section id="s1" class="card"><b>1. Create your voice profile</b>
+<div class="row"><div style="flex:1"><small>I speak</small><select id="src"></select></div><div style="flex:1"><small>They understand</small><select id="dst"></select></div></div>
+<label style="display:block;margin-top:10px;font-size:14px"><input type="checkbox" id="consent"> I consent to creating a voice profile of <b>my own voice only</b>.</label>
+<button id="recBtn" class="alt">🎙 Record 10-second sample</button>
+<audio id="sample" controls class="hide" style="width:100%;margin-top:8px"></audio>
+<small id="prof">No profile yet.</small>
+<button id="del" class="alt hide">Delete my voice profile</button></section>
+
+<section id="s2" class="card hide"><b>2. Speak or type</b>
+<button id="talk">🎤 Tap to speak</button>
+<textarea id="txt" rows="2" placeholder="…or type your message"></textarea>
+<div id="chips"></div>
+<button id="go" class="alt">Translate &amp; speak in my voice</button><small id="st"></small></section>
+
+<section id="s3" class="card hide"><b>Result</b> <span class="badge">AI-generated voice</span>
+<p><small>Original</small></p><div id="o1" class="out"></div>
+<p><small>Translated</small></p><div id="o2" class="out"></div>
+<button id="play">▶ Play translated audio</button>
+<small id="eng"></small></section>
+<small>Demo build: no keys, no server. Audio stays in your browser.</small>
+</main>
+<script>
+const CLONE_API=""; // optional: POST {text,lang,sample} -> audio/*. Empty = demo voice engine.
+const L={en:"English",hi:"Hindi",te:"Telugu",ta:"Tamil",kn:"Kannada",ml:"Malayalam",bn:"Bengali",mr:"Marathi"};
+const PH={en:"Hello, how are you?",hi:"नमस्ते, आप कैसे हैं?",te:"నమస్కారం, మీరు ఎలా ఉన్నారు?",ta:"வணக்கம், நீங்கள் எப்படி இருக்கிறீர்கள்?",kn:"ನಮಸ್ಕಾರ, ನೀವು ಹೇಗಿದ್ದೀರಿ?",ml:"നമസ്കാരം, സുഖമാണോ?",bn:"নমস্কার, আপনি কেমন আছেন?",mr:"नमस्कार, तुम्ही कसे आहात?"};
+const $=id=>document.getElementById(id);let sample=null,pitch=1,last={t:"",l:"te"},rec,chunks=[];
+for(const k in L){for(const id of["src","dst"])$(id).add(new Option(L[k],k))}$("src").value="ml";$("dst").value="te";
+$("chips").innerHTML="<small>Demo phrase:</small> "+Object.keys(L).map(k=>`<span class="chip" data-k="${k}">${L[k]}</span>`).join("");
+$("chips").onclick=e=>{const k=e.target.dataset.k;if(k){$("src").value=k;$("txt").value=PH[k]}};
+async function estPitch(blob){try{const c=new AudioContext(),b=await c.decodeAudioData(await blob.arrayBuffer()),d=b.getChannelData(0),sr=b.sampleRate,f=[];
+for(let s=d.length>>2;s+2048<d.length&&f.length<40;s+4410>0&&(s+=4410)){let e=0;for(let i=0;i<1024;i++)e+=d[s+i]**2;if(e<1)continue;let best=0,bl=0;for(let l=sr/400|0;l<sr/70;l++){let x=0;for(let i=0;i<1024;i++)x+=d[s+i]*d[s+i+l];if(x>best){best=x;bl=l}}if(bl)f.push(sr/bl)}
+f.sort((a,b)=>a-b);return f.length?f[f.length>>1]:null}catch{return null}}
+$("recBtn").onclick=async()=>{
+ if(!$("consent").checked)return alert("Please tick the consent box first.");
+ if(rec&&rec.state=="recording"){rec.stop();return}
+ try{const st=await navigator.mediaDevices.getUserMedia({audio:true});rec=new MediaRecorder(st);chunks=[];
+  rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=async()=>{st.getTracks().forEach(t=>t.stop());sample=new Blob(chunks,{type:rec.mimeType});
+   $("sample").src=URL.createObjectURL(sample);$("sample").classList.remove("hide");
+   const f=await estPitch(sample);pitch=f?Math.min(1.6,Math.max(.6,f/165)):1;
+   $("prof").textContent="Voice profile created ✓"+(f?` (estimated pitch ${Math.round(f)} Hz)`:"");
+   $("recBtn").textContent="🎙 Re-record sample";$("recBtn").classList.remove("rec");$("del").classList.remove("hide");$("s2").classList.remove("hide")};
+  rec.start();$("recBtn").textContent="⏹ Stop recording";$("recBtn").classList.add("rec");setTimeout(()=>rec.state=="recording"&&rec.stop(),10000)
+ }catch{alert("Microphone permission is needed to record your voice sample.")}};
+$("del").onclick=()=>{sample=null;pitch=1;$("sample").classList.add("hide");$("s2").classList.add("hide");$("s3").classList.add("hide");$("del").classList.add("hide");$("prof").textContent="Profile deleted.";$("recBtn").textContent="🎙 Record 10-second sample"};
+$("talk").onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R)return($("st").textContent="Speech recognition not supported here. Use Chrome, or type your message.");
+ const r=new R();r.lang=$("src").value+"-IN";r.onresult=e=>{$("txt").value=e.results[0][0].transcript;run()};
+ r.onerror=e=>$("st").textContent="Could not hear you ("+e.error+"). Try again or type.";$("st").textContent="Listening…";r.start()};
+async function translate(t,a,b){
+ if(a==b)return t;
+ try{const r=await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(t)}&langpair=${a}|${b}`);const j=await r.json();
+  const o=j.responseData.translatedText;if(o&&j.responseStatus==200)return o;throw 0}
+ catch{if(t.trim()==PH[a])return PH[b];throw new Error("Translation unavailable offline. Try a demo phrase.")}}
+async function speak(t,l){
+ if(CLONE_API){try{const f=new FormData();f.append("text",t);f.append("lang",l);f.append("sample",sample);
+  const r=await fetch(CLONE_API,{method:"POST",body:f});new Audio(URL.createObjectURL(await r.blob())).play();$("eng").textContent="Engine: cloned voice API";return}catch{}}
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=l+"-IN";u.pitch=pitch;u.rate=.95;
+ const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith(l));if(v)u.voice=v;speechSynthesis.speak(u);
+ $("eng").textContent="Engine: demo mode (browser voice tuned to your pitch). Set CLONE_API for true cloning."}
+async function run(){const t=$("txt").value.trim();if(!t)return;if(!sample)return alert("Create your voice profile first.");
+ $("st").textContent="Translating…";const a=$("src").value,b=$("dst").value;
+ try{const o=await translate(t,a,b);last={t:o,l:b};$("o1").textContent=t;$("o2").textContent=o;$("s3").classList.remove("hide");$("st").textContent="";speak(o,b)}
+ catch(e){$("st").textContent=e.message}}
+$("go").onclick=run;$("play").onclick=()=>speak(last.t,last.l);
+</script></body></html>
