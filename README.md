@@ -14,3 +14,4 @@ Web Speech API (speech-to-text, text-to-speech) + MyMemory free translation (off
 
 ## Safety
 Consent checkbox, own-voice-only, delete profile button, nothing uploaded anywhere. Roadmap: smart keyboard, chat threads, watermarking.
+-------------------------------------------------
